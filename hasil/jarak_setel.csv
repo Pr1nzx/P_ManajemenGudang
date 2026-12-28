@@ -1,0 +1,13 @@
+lorong,nota_dipecah,penataan,km_lama,km_baru,hemat_persen,ci_bawah,ci_atas
+10,True,kelas ABC,2744.0,2371.2,13.6,13.2,14.0
+10,True,urut frekuensi,2744.0,2357.9,14.1,13.5,14.6
+10,False,kelas ABC,2405.0,2079.6,13.5,13.1,14.0
+10,False,urut frekuensi,2405.0,2070.3,13.9,13.3,14.5
+20,True,kelas ABC,2681.6,2355.3,12.2,11.8,12.5
+20,True,urut frekuensi,2681.6,2354.5,12.2,11.7,12.7
+20,False,kelas ABC,2279.4,2036.2,10.7,10.3,11.0
+20,False,urut frekuensi,2279.4,2060.5,9.6,9.1,10.2
+40,True,kelas ABC,3351.8,2932.7,12.5,12.2,12.9
+40,True,urut frekuensi,3351.8,2916.2,13.0,12.5,13.5
+40,False,kelas ABC,2666.8,2414.8,9.4,9.1,9.8
+40,False,urut frekuensi,2666.8,2440.8,8.5,8.0,9.0
