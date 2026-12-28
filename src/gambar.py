@@ -1,4 +1,4 @@
-"""Gambar untuk README: denah umum gudang, isi rak, dan rute tiap percobaan.
+"""Gambar untuk README: denah umum, isi rak, grafik hasil, dan rute tiap percobaan.
 
 Pakai: python src/gambar.py uji   (jalankan src/gabung.py dengan periode yang sama dulu)
 """
@@ -145,73 +145,83 @@ def jalur(kode, rak, campuran):
     return terbaik
 
 
-def rute(rak_lama, rak_baru, ambil, rata):
-    """Rute dua nota contoh pada lima percobaan, ditambah rata-rata semua nota.
+def rute(percobaan, isi, berkas, tinggi):
+    """Gambar rute dua nota contoh, satu denah per percobaan, dua denah per baris.
 
-    Input : rak_lama, rak_baru (array kode urut slot), ambil (DataFrame pengambilan nota contoh),
-            rata (Series persen hemat rata-rata, indeks = nama percobaan).
-    Output: gambar/rute.png.
+    Input : percobaan (list nama, rak, perjalanan, campuran), isi (list barang tiap nota contoh),
+            berkas (str, nama gambar), tinggi (inci).
+    Output: gambar/<berkas>.png.
     """
-    isi = [ambil.loc[ambil["no_nota"] == n, "kode_barang"].tolist() for n in CONTOH]
-    gabung = [isi[0] + isi[1]]
-    percobaan = [("Cara lama", rak_lama, isi, False), ("Gabung nota", rak_lama, gabung, False),
-                 ("Tata bulanan", rak_baru, isi, False), ("Keduanya", rak_baru, gabung, False),
-                 ("Keduanya + rute campuran", rak_baru, gabung, True)]
-    fig, sumbu = plt.subplots(3, 2, figsize=(13, 12), layout="constrained")
+    fig, sumbu = plt.subplots(-(-len(percobaan) // 2), 2, figsize=(9, tinggi), sharex=True,
+                              sharey=True, squeeze=False, layout="constrained")
+    for ax in sumbu.flat[len(percobaan):]:
+        ax.axis("off")
     for ax, (nama, rak, perjalanan, campuran) in zip(sumbu.flat, percobaan):
         panjang = posisi_rak(np.array([0]), LORONG, len(rak))[2]
         for i in range(LORONG + 1):
             ax.add_patch(Rectangle((i + 0.32, 0), 0.36, panjang, facecolor=ABU, edgecolor="none"))
-        jarak = []
+        total = 0
         for i, kode in enumerate(perjalanan):
             *_, x, y, meter = jalur(kode, rak, campuran)
             hitung = jarak_campuran if campuran else jarak_per_nota
             slot = pd.Series(kode).map(pd.Series(range(len(rak)), index=rak))
             cek = hitung(pd.Series("a", index=slot.index), slot, LORONG, len(rak), 25)
             assert cek["a"] == meter, f"Gambar {meter} m, rumus {cek['a']} m"
-            jarak.append(meter)
-            geser, luar = 0.14 * i, 0.8 + 0.7 * i  # digeser sedikit supaya dua rute tidak bertumpuk
+            total += meter
+            geser, luar = 0.14 * i, 0.8 + 0.9 * i  # digeser sedikit supaya dua rute tidak bertumpuk
             y = [-luar if v == 0 else panjang + luar if v == panjang else v for v in y]
             warna = HIJAU if len(perjalanan) == 1 else (BIRU, ORANYE)[i]
-            ax.plot(np.array(x) + 1 + geser, y, color=warna, lw=2, ls=("-", "--")[i])
+            ax.plot(np.array(x) + 1 + geser, y, color=warna, lw=1.8, ls=("-", "--")[i])
         for kode, warna, bentuk, sisi in zip(isi, (BIRU, ORANYE), "os", (-0.3, 0.3)):
             lorong, meter, *_ = jalur(kode, rak, campuran)
-            ax.plot(lorong + 1 + sisi, meter, bentuk, color=warna, ms=8, markeredgecolor="white")
-        ax.plot(1, -3.4, "s", color=TINTA, markersize=11, clip_on=False)
-        rinci = " + ".join(map(str, jarak)) + (f" = {sum(jarak)}" if len(jarak) > 1 else "")
-        ax.set(title=f"{nama}: {rinci} meter", xlim=(0.2, LORONG + 0.8), ylim=(-4.5, panjang + 3),
-               xticks=range(1, LORONG + 1), xlabel="Nomor lorong", ylabel="Jarak dari depan (m)")
+            ax.plot(lorong + 1 + sisi, meter, bentuk, color=warna, ms=6, markeredgecolor="white")
+        ax.plot(1, -4, "s", color=TINTA, ms=9, clip_on=False)
+        ax.set(xlim=(0.2, LORONG + 0.8), ylim=(-5.5, panjang + 2.5), xticks=[1, 5, 10, 15, 20],
+               yticks=[0, 10, 20])
+        ax.set_xlabel("Nomor lorong", fontsize=11)
+        ax.set_title(f"{nama}: {total} meter", fontsize=13, fontweight="bold")
+        ax.tick_params(length=0, labelbottom=True)
         ax.spines[:].set_visible(False)
-    ax = sumbu.flat[5]
-    batang = ax.barh(rata.index, rata, color=BIRU, height=0.55)
-    ax.bar_label(batang, fmt="%.1f%%", padding=4)
-    ax.invert_yaxis()
-    ax.set(title=f"Hemat jarak semua nota dibanding cara lama, periode {rata.name}", xticks=[])
-    ax.spines[:].set_visible(False)
-    tanda = [plt.Line2D([], [], color=BIRU, marker="o", label=f"Nota {CONTOH[0]}"),
-             plt.Line2D([], [], color=ORANYE, marker="s", ls="--", label=f"Nota {CONTOH[1]}"),
-             plt.Line2D([], [], color=HIJAU, lw=2, label="Satu perjalanan gabungan"),
+    fig.get_layout_engine().set(w_pad=0.12, h_pad=0.08)
+    fig.supylabel("Jarak dari depan (m)", fontsize=11)
+    tanda = [plt.Line2D([], [], color=BIRU, marker="o", label="Nota 1"),
+             plt.Line2D([], [], color=ORANYE, marker="s", ls="--", label="Nota 2"),
+             plt.Line2D([], [], color=HIJAU, lw=2, label="Kedua nota sekali jalan"),
              plt.Line2D([], [], color=TINTA, marker="s", ls="", label="Meja packing")]
-    fig.legend(handles=tanda, loc="outside lower center", ncols=4, frameon=False)
-    simpan(fig, "rute")
+    fig.legend(handles=tanda, loc="outside lower center", ncols=4, frameon=False, fontsize=11)
+    simpan(fig, berkas)
+
+
+def grafik_hasil(rata):
+    """Grafik batang hemat jarak semua nota. Input: rata (Series persen, indeks = nama cara)."""
+    fig, ax = plt.subplots(figsize=(9, 2.8), layout="constrained")
+    batang = ax.barh(rata.index, rata, height=0.62,
+                     color=[HIJAU if n == rata.idxmax() else "#9ec5f4" for n in rata.index])
+    ax.bar_label(batang, [f"{v:.1f}%".replace(".", ",") for v in rata], padding=5, fontsize=12)
+    ax.invert_yaxis()
+    ax.set(xticks=[], xlim=(0, rata.max() * 1.1))
+    ax.set_title("Hemat jarak jalan, semua nota", fontsize=13, fontweight="bold")
+    ax.tick_params(length=0, labelsize=12)
+    ax.spines[:].set_visible(False)
+    simpan(fig, "hasil")
 
 
 def main(periode):
     """Buat ketiga gambar.
 
     Input : periode (str, 'setel' atau 'uji') untuk angka rata-rata dan isi rak.
-    Output: gambar/denah_umum.png, gambar/isi_rak.png, gambar/rute.png.
+    Output: gambar/denah_umum.png, isi_rak.png, hasil.png, rute.png, dan rute_lengkap.png.
     """
     tabel = pd.read_csv(f"hasil/gabung_{periode}.csv")
     assert "rute" in tabel, f"Jalankan dulu: python src/gabung.py {periode}"
     tabel = tabel[tabel["barang_baru_di"] == "sesuai kode"].set_index(["rute", "cara"])
     hemat = tabel["hemat_persen"]
     rata = pd.Series({
-        "Tata bulanan": hemat["S", "tata bulanan"], "Rute campuran": hemat["campuran", "lama"],
-        "Gabung nota": hemat["S", "gabung nota"], "Keduanya": hemat["S", "keduanya"],
-        "Keduanya +\nrute campuran": hemat["campuran", "keduanya"],
-    }, name=periode)
+        "Rute campuran": hemat["campuran", "lama"], "Gabung nota": hemat["S", "gabung nota"],
+        "Tata bulanan": hemat["S", "tata bulanan"], "Ketiganya": hemat["campuran", "keduanya"],
+    })
 
+    grafik_hasil(rata)
     denah_umum()
     _, per_bulan, _, awal, _, nama = siapkan(periode)
     isi_rak(awal["sesuai kode"], nama, per_bulan, periode)
@@ -219,7 +229,12 @@ def main(periode):
     rak = awal["sesuai kode"]
     for bulan, _ in per_bulan:
         rak = tukar(rak, sebulan_lalu(data, bulan), zona, PASANG)[0]
-    rute(awal["sesuai kode"], rak, data[data["no_nota"].isin(CONTOH)], rata)
+    isi = [data.loc[data["no_nota"] == n, "kode_barang"].tolist() for n in CONTOH]
+    lama, gabung = awal["sesuai kode"], [isi[0] + isi[1]]
+    rute([("Sebelum", lama, isi, False), ("Sesudah", rak, gabung, True)], isi, "rute", 4)
+    rute([("Cara lama", lama, isi, False), ("Rute campuran", lama, isi, True),
+          ("Gabung nota", lama, gabung, False), ("Tata bulanan", rak, isi, False),
+          ("Ketiganya", rak, gabung, True)], isi, "rute_lengkap", 10)
 
 
 if __name__ == "__main__":
