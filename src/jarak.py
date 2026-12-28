@@ -1,56 +1,25 @@
-"""Simulasi jarak ambil barang: rak urut kode (lama) vs penataan ulang ABC.
-
-Pakai: python src/jarak.py setel   (butuh env DATABASE_URL; 'uji' hanya sekali di akhir)
-"""
+"""Rak urut kode (lama) vs penataan ulang ABC. Pakai: python src/jarak.py setel"""
 
 import os
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import create_engine, text
 
 # Asumsi denah, bukan dari data.
 JARAK_LORONG = 4  # meter antar lorong
 BARANG_PER_METER = 8  # rak kiri + kanan, masing-masing 4 tingkat
 
 
-def susun_rak(barang):
-    """Urutan barang di rak untuk tiap cara penataan; baris pertama = slot terdekat.
-
-    Input : barang (DataFrame: kode_barang, frekuensi, kelas_abc).
-    Output: dict nama penataan -> DataFrame terurut.
-    """
-    return {
-        "urut kode (lama)": barang.sort_values("kode_barang"),
-        "kelas ABC": barang.sort_values(["kelas_abc", "kode_barang"]),
-        "urut frekuensi": barang.sort_values(["frekuensi", "kode_barang"], ascending=[False, True]),
-    }
-
-
 def posisi_rak(slot, jumlah_lorong, jumlah_barang):
-    """Ubah nomor slot menjadi letak di gudang. Lorong diisi penuh satu per satu.
-
-    Input : slot (array/Series, mulai 0), jumlah_lorong, jumlah_barang (int).
-    Output: (nomor lorong, meter dari depan, panjang lorong), semua mulai dari 0.
-    Rumus : isi = ceil(barang / lorong); lorong = slot // isi; meter = (slot % isi) // 8
-    """
+    """Nomor lorong, meter dari depan, dan panjang lorong. Lorong diisi penuh satu per satu."""
     isi = -(-jumlah_barang // jumlah_lorong)
     return slot // isi, slot % isi // BARANG_PER_METER, -(-isi // BARANG_PER_METER)
 
 
 def jarak_per_nota(nota, slot, jumlah_lorong, jumlah_barang, kapasitas):
-    """Jarak jalan (meter) tiap nota dengan rute S.
-
-    Input : nota, slot (Series), jumlah_lorong, jumlah_barang,
-            kapasitas (int, barang maksimum sekali jalan).
-    Output: Series jarak, indeks = nota.
-    Rumus : n lorong dikunjungi, L panjang lorong, x jarak ke lorong terjauh.
-            n genap : n*L + 2x
-            n ganjil: (n-1)*L + 2*(posisi terjauh di lorong terakhir) + 2x
-    """
-    # shortcut: meja packing di pojok depan dan rute S saja, ganti kalau ada denah asli.
+    """Meter jalan tiap nota dengan rute S: semua lorong ditembus, sisa ganjil putar balik."""
+    # shortcut: meja packing di pojok depan, ganti kalau ada denah asli.
     lorong, meter, panjang = posisi_rak(slot, jumlah_lorong, jumlah_barang)
     df = pd.DataFrame({"nota": nota, "lorong": lorong, "ujung": meter + 1})
     df = df.sort_values(["nota", "lorong", "ujung"])
@@ -64,21 +33,14 @@ def jarak_per_nota(nota, slot, jumlah_lorong, jumlah_barang, kapasitas):
 
 
 def jarak_campuran(nota, slot, jumlah_lorong, jumlah_barang, kapasitas):
-    """Jarak jalan (meter) tiap nota kalau di tiap lorong boleh tembus atau putar balik.
-
-    Input, Output: sama dengan jarak_per_nota.
-    Rumus : pemrograman dinamis (rute "combined", Roodbergen & de Koster 1998).
-            D, B = jarak terpendek setelah satu lorong, dengan posisi di depan / belakang.
-            D baru = min(D + 2*barang terjauh dari depan, B + L)
-            B baru = min(B + 2*barang terjauh dari belakang, D + L)
-            jarak  = D setelah lorong terakhir + 2x (x = jarak ke lorong terjauh)
-    """
+    """Meter jalan tiap nota dengan rute "combined" (Roodbergen & de Koster 1998)."""
     lorong, meter, panjang = posisi_rak(slot, jumlah_lorong, jumlah_barang)
     df = pd.DataFrame({"nota": nota, "lorong": lorong, "dari_depan": meter + 1,
                        "dari_belakang": panjang - meter})
     df = df.sort_values(["nota", "lorong", "dari_depan"])
     df["trip"] = df.groupby("nota").cumcount() // kapasitas
     terjauh = df.groupby(["nota", "trip", "lorong"]).max().unstack("lorong")
+    # d, b = jarak terpendek sejauh ini kalau petugas berakhir di depan / di belakang lorong.
     d, b = pd.Series(0.0, index=terjauh.index), pd.Series(np.inf, index=terjauh.index)
     for l in sorted(df["lorong"].unique()):
         putar_d, putar_b = 2 * terjauh["dari_depan", l], 2 * terjauh["dari_belakang", l]
@@ -90,12 +52,7 @@ def jarak_campuran(nota, slot, jumlah_lorong, jumlah_barang, kapasitas):
 
 
 def hemat_persen(lama, baru):
-    """Persen penurunan jarak dan selang kepercayaan 95% (bootstrap 1000x per nota).
-
-    Input : lama, baru (Series jarak dengan urutan nota yang sama).
-    Output: (hemat, batas bawah, batas atas) dalam persen.
-    Rumus : (1 - total baru / total lama) * 100
-    """
+    """Persen penurunan jarak dan selang kepercayaan 95% (bootstrap 1000x)."""
     a, b = lama.to_numpy(), baru.to_numpy()
     rng = np.random.default_rng(42)
     acak = (rng.integers(0, len(a), len(a)) for _ in range(1000))
@@ -104,41 +61,30 @@ def hemat_persen(lama, baru):
 
 
 def baca(periode):
-    """Baca pengambilan pada satu periode dan daftar barang.
-
-    Input : periode (str, 'setel' atau 'uji').
-    Output: (DataFrame no_nota + kode_barang, DataFrame barang).
-    """
-    with create_engine(os.environ["DATABASE_URL"]).connect() as conn:
-        ambil = pd.read_sql_query(
-            text("SELECT no_nota, kode_barang FROM transaksi_bersih WHERE periode = :p"),
-            conn, params={"p": periode},
-        )
-        barang = pd.read_sql_query(text("SELECT * FROM barang"), conn)
+    db = os.environ["DATABASE_URL"]
+    ambil = pd.read_sql_query(
+        "SELECT no_nota, kode_barang FROM transaksi_bersih WHERE periode = %(p)s",
+        db, params={"p": periode},
+    )
     assert len(ambil), f"Periode '{periode}' kosong. Pakai 'setel' atau 'uji'."
-    return ambil, barang
+    return ambil, pd.read_sql_query("SELECT * FROM barang", db)
 
 
 def nomor_slot(kode, rak):
-    """Nomor slot tiap pengambilan. Barang yang belum ada di rak ditaruh paling belakang.
-
-    Input : kode (Series kode barang yang diambil), rak (kode barang urut slot).
-    Output: (Series nomor slot, jumlah slot terpakai).
-    """
+    """Slot tiap pengambilan dan jumlah slot. Barang yang belum ada di rak ditaruh paling belakang."""
     urutan = [*rak, *sorted(set(kode) - set(rak))]
     return kode.map({k: i for i, k in enumerate(urutan)}), len(urutan)
 
 
 def main(periode):
-    """Bandingkan penataan pada 3 denah, lalu simpan ke hasil/jarak_<periode>.csv.
-
-    Input : periode (str, 'setel' atau 'uji').
-    Output: DataFrame hasil.
-    """
     ambil, barang = baca(periode)
     nota = ambil["no_nota"]
     slot = {}
-    for nama, df in susun_rak(barang).items():
+    for nama, df in {
+        "lama": barang.sort_values("kode_barang"),
+        "kelas ABC": barang.sort_values(["kelas_abc", "kode_barang"]),
+        "urut frekuensi": barang.sort_values(["frekuensi", "kode_barang"], ascending=[False, True]),
+    }.items():
         slot[nama], total = nomor_slot(ambil["kode_barang"], df["kode_barang"])
     print(f"{nota.nunique()} nota, {len(nota) / nota.nunique():.1f} barang per nota, "
           f"{total - len(barang)} barang baru")
@@ -146,28 +92,23 @@ def main(periode):
     hasil = []
     for lorong in (10, 20, 40):
         for kapasitas in (25, len(ambil)):  # len(ambil) = nota tidak dipecah
-            lama, *lainnya = (
-                jarak_per_nota(nota, s, lorong, total, kapasitas)
-                for s in slot.values()
-            )
-            for nama, jarak in zip(list(slot)[1:], lainnya):
-                hemat, bawah, atas = hemat_persen(lama, jarak)
+            jarak = {nama: jarak_per_nota(nota, s, lorong, total, kapasitas) for nama, s in slot.items()}
+            lama = jarak.pop("lama")
+            for nama, baru in jarak.items():
+                hemat, bawah, atas = hemat_persen(lama, baru)
                 hasil.append({
                     "lorong": lorong, "nota_dipecah": kapasitas == 25, "penataan": nama,
-                    "km_lama": lama.sum() / 1000, "km_baru": jarak.sum() / 1000,
+                    "km_lama": lama.sum() / 1000, "km_baru": baru.sum() / 1000,
                     "hemat_persen": hemat, "ci_bawah": bawah, "ci_atas": atas,
                 })
     hasil = pd.DataFrame(hasil).round(1)
-    Path("hasil").mkdir(exist_ok=True)
     hasil.to_csv(f"hasil/jarak_{periode}.csv", index=False)
     return hasil
 
 
 if __name__ == "__main__":
-    # Cek rumus: 2 lorong isi 80 barang (L = 10 m). Nota a: lorong 0 dan 1; b: lorong 1 meter ke-5.
-    cek = jarak_per_nota(pd.Series(["a", "a", "b"]), pd.Series([0, 80, 112]), 2, 160, 25)
-    assert cek.to_dict() == {"a": 28, "b": 18}, cek
-    # Nota a: putar balik 1 m di kedua lorong = 2 + 2 + 8, lebih pendek dari tembus (28).
-    cek = jarak_campuran(pd.Series(["a", "a", "b"]), pd.Series([0, 80, 112]), 2, 160, 25)
-    assert cek.to_dict() == {"a": 12, "b": 18}, cek
+    # 2 lorong @ 10 m. Nota a: meter pertama di kedua lorong; b: meter ke-5 di lorong kedua.
+    contoh = pd.Series(["a", "a", "b"]), pd.Series([0, 80, 112]), 2, 160, 25
+    assert jarak_per_nota(*contoh).to_dict() == {"a": 28, "b": 18}
+    assert jarak_campuran(*contoh).to_dict() == {"a": 12, "b": 18}
     print(main(sys.argv[1]).to_string(index=False))

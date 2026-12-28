@@ -1,6 +1,4 @@
--- Dijalankan oleh src/muat_data.py setelah 02_bersihkan.sql.
--- Kelas ABC dari berapa nota yang memuat barang itu, hanya periode susun supaya tidak mengintip masa depan.
--- A = barang terlaris sampai menutup 80 persen pengambilan, B = sampai 95 persen, C = sisanya.
+-- Hanya periode susun, supaya tidak mengintip masa depan.
 DROP TABLE IF EXISTS barang;
 
 CREATE TABLE barang AS

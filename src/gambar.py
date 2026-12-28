@@ -1,18 +1,14 @@
-"""Gambar untuk README: denah umum, isi rak, grafik hasil, dan rute tiap percobaan.
-
-Pakai: python src/gambar.py uji   (jalankan src/gabung.py dengan periode yang sama dulu)
-"""
+"""Gambar untuk README. Pakai: python src/gambar.py uji (sesudah src/gabung.py uji)"""
 
 import sys
 from itertools import product
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Polygon, Rectangle
 
-from bulanan import LORONG, PASANG, jarak_semua, sebulan_lalu, siapkan, tukar
+from bulanan import LORONG, jarak_semua, siapkan, tata_bulanan
 from jarak import JARAK_LORONG, jarak_campuran, jarak_per_nota, posisi_rak
 
 BIRU, ORANYE, HIJAU, ABU, TINTA = "#257de0", "#f47230", "#00b894", "#e6e6e6", "#191919"
@@ -35,13 +31,10 @@ JENIS = {
 
 
 def simpan(fig, nama):
-    """Simpan gambar ke folder gambar/ (bukan hasil/) supaya ikut diunggah ke GitHub."""
-    Path("gambar").mkdir(exist_ok=True)
     fig.savefig(f"gambar/{nama}.png", dpi=160, facecolor="white")
 
 
 def denah_umum():
-    """Skema gudang aliran U; hanya rak dan meja packing yang disimulasikan di project ini."""
     fig, ax = plt.subplots(figsize=(10, 6.6), layout="constrained")
     for x, y, lebar, tinggi, isi in [
         (74, 3, 22, 9, "1. Penerimaan"), (74, 17, 22, 9, "2. Cek dan label"),
@@ -59,10 +52,9 @@ def denah_umum():
             fontsize=10, color=BIRU)
     for dari, ke in [((85, -3), (85, 3)), ((85, 12), (85, 17)), ((98, 21.5), (98, 65)),
                      ((48, 61), (48, 55.5)), ((8.3, 32.5), (8.3, 26)), ((15, 17), (15, 12)),
-                     ((15, 3), (15, -3))]:
+                     ((15, 3), (15, -3)), ((98, 65), (92, 65))]:
         ax.annotate("", ke, dari, arrowprops={"arrowstyle": "->", "lw": 1.8, "color": TINTA})
     ax.plot([96, 98], [21.5, 21.5], color=TINTA, lw=1.8)
-    ax.annotate("", (92, 65), (98, 65), arrowprops={"arrowstyle": "->", "lw": 1.8, "color": TINTA})
     ax.text(85, -5, "truk pemasok", ha="center", va="center", fontsize=10)
     ax.text(15, -5, "truk ekspedisi", ha="center", va="center", fontsize=10)
     ax.set(xlim=(0, 101), ylim=(-7, 72), title="Denah umum gudang dengan aliran bentuk U (skema)")
@@ -71,11 +63,6 @@ def denah_umum():
 
 
 def isi_rak(rak, nama, per_bulan, periode):
-    """Isi tiap lorong kalau rak urut kode dan kalau dikelompokkan per jenis barang.
-
-    Input : rak (array kode urut slot), nama (Series nama barang), per_bulan, periode (str).
-    Output: gambar/isi_rak.png; warna = jumlah pengambilan per lorong di periode itu.
-    """
     teks, jenis = nama.reindex(rak).fillna(""), pd.Series("Lainnya", index=rak)
     for label, kata in reversed(JENIS.items()):
         jenis[teks.str.contains(rf"\b(?:{kata})(?:S|ES)?\b")] = label
@@ -113,11 +100,7 @@ def isi_rak(rak, nama, per_bulan, periode):
 
 
 def jalur(kode, rak, campuran):
-    """Jalur satu perjalanan untuk digambar.
-
-    Input : kode (list barang), rak (array kode urut slot), campuran (bool; False = rute S).
-    Output: (lorong, meter tiap barang, titik x dalam nomor lorong, titik y dalam meter, jarak).
-    """
+    """Lorong dan meter tiap barang, titik x dan y garis rute, dan jaraknya."""
     slot = pd.Series(range(len(rak)), index=rak)[kode].to_numpy()
     lorong, meter, panjang = posisi_rak(slot, LORONG, len(rak))
     singgah = sorted(set(lorong))
@@ -131,14 +114,15 @@ def jalur(kode, rak, campuran):
             continue
         x, y, sisi = [0], [0], 0
         for l, t in zip(singgah, tembus):
-            m = meter[lorong == l]
-            ujung = panjang - sisi if t else (m.max() + 1 if sisi == 0 else m.min())
-            x += [l, l] if t else [l - 0.08, l - 0.08, l + 0.08]
-            y += [sisi, ujung] if t else [sisi, ujung, ujung]
             if t:
-                sisi = ujung
+                x += [l, l]
+                y += [sisi, panjang - sisi]
+                sisi = panjang - sisi
             else:
-                x, y = x + [l + 0.08], y + [sisi]
+                m = meter[lorong == l]
+                ujung = m.min() if sisi else m.max() + 1
+                x += [l - 0.08, l - 0.08, l + 0.08, l + 0.08]
+                y += [sisi, ujung, ujung, sisi]
         jarak = np.abs(np.diff(y)).sum() + 2 * singgah[-1] * JARAK_LORONG
         if terbaik is None or jarak < terbaik[-1]:
             terbaik = lorong, meter + 0.5, x + [0], y + [0], int(jarak)
@@ -146,12 +130,7 @@ def jalur(kode, rak, campuran):
 
 
 def rute(percobaan, isi, berkas, tinggi):
-    """Gambar rute dua nota contoh, satu denah per percobaan, dua denah per baris.
-
-    Input : percobaan (list nama, rak, perjalanan, campuran), isi (list barang tiap nota contoh),
-            berkas (str, nama gambar), tinggi (inci).
-    Output: gambar/<berkas>.png.
-    """
+    """Satu denah per percobaan (nama, rak, perjalanan, campuran); isi = barang tiap nota."""
     fig, sumbu = plt.subplots(-(-len(percobaan) // 2), 2, figsize=(9, tinggi), sharex=True,
                               sharey=True, squeeze=False, layout="constrained")
     for ax in sumbu.flat[len(percobaan):]:
@@ -193,7 +172,6 @@ def rute(percobaan, isi, berkas, tinggi):
 
 
 def grafik_hasil(rata):
-    """Grafik batang hemat jarak semua nota. Input: rata (Series persen, indeks = nama cara)."""
     fig, ax = plt.subplots(figsize=(9, 2.8), layout="constrained")
     batang = ax.barh(rata.index, rata, height=0.62,
                      color=[HIJAU if n == rata.idxmax() else "#9ec5f4" for n in rata.index])
@@ -207,13 +185,7 @@ def grafik_hasil(rata):
 
 
 def main(periode):
-    """Buat ketiga gambar.
-
-    Input : periode (str, 'setel' atau 'uji') untuk angka rata-rata dan isi rak.
-    Output: gambar/denah_umum.png, isi_rak.png, hasil.png, rute.png, dan rute_lengkap.png.
-    """
     tabel = pd.read_csv(f"hasil/gabung_{periode}.csv")
-    assert "rute" in tabel, f"Jalankan dulu: python src/gabung.py {periode}"
     tabel = tabel[tabel["barang_baru_di"] == "sesuai kode"].set_index(["rute", "cara"])
     hemat = tabel["hemat_persen"]
     rata = pd.Series({
@@ -226,11 +198,10 @@ def main(periode):
     _, per_bulan, _, awal, _, nama = siapkan(periode)
     isi_rak(awal["sesuai kode"], nama, per_bulan, periode)
     data, per_bulan, _, awal, zona, _ = siapkan("setel")  # nota contoh ada di periode setel
-    rak = awal["sesuai kode"]
-    for bulan, _ in per_bulan:
-        rak = tukar(rak, sebulan_lalu(data, bulan), zona, PASANG)[0]
+    lama = awal["sesuai kode"]
+    rak = tata_bulanan(lama, data, per_bulan, zona)[-1][0]
     isi = [data.loc[data["no_nota"] == n, "kode_barang"].tolist() for n in CONTOH]
-    lama, gabung = awal["sesuai kode"], [isi[0] + isi[1]]
+    gabung = [isi[0] + isi[1]]
     rute([("Sebelum", lama, isi, False), ("Sesudah", rak, gabung, True)], isi, "rute", 4)
     rute([("Cara lama", lama, isi, False), ("Rute campuran", lama, isi, True),
           ("Gabung nota", lama, gabung, False), ("Tata bulanan", rak, isi, False),

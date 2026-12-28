@@ -1,7 +1,4 @@
-"""Muat Online Retail II (Excel) ke PostgreSQL, lalu bersihkan dan hitung kelas ABC.
-
-Pakai: python src/muat_data.py data/online_retail_II.xlsx  (butuh env DATABASE_URL)
-"""
+"""Muat Excel ke PostgreSQL. Pakai: python src/muat_data.py data/online_retail_II.xlsx"""
 
 import os
 import sys
@@ -15,12 +12,6 @@ SQL = Path(__file__).resolve().parents[1] / "sql"
 
 
 def muat(path_excel, url_database):
-    """Muat semua lembar Excel dan jalankan SQL di folder sql/ dalam satu transaksi.
-
-    Input : path_excel (str), url_database (str, format SQLAlchemy).
-    Output: DataFrame jumlah baris per alasan (dipakai/dibuang).
-    Rumus : jumlah baris semua alasan = jumlah baris mentah.
-    """
     lembar = pd.read_excel(path_excel, sheet_name=None, dtype={0: str, 1: str, 2: str})
     mentah = pd.concat(
         df.set_axis(KOLOM, axis=1).assign(lembar=i)  # error kalau jumlah kolom beda
