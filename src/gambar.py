@@ -88,7 +88,7 @@ def isi_rak(rak, nama, per_bulan, periode):
     lorong = posisi_rak(np.arange(len(rak)), LORONG, len(rak))[0]
     total = [laku[r].groupby(lorong).sum() / 1000 for r in (rak, per_jenis)]
 
-    fig, sumbu = plt.subplots(2, 1, figsize=(13, 9), layout="constrained")
+    fig, sumbu = plt.subplots(2, 1, figsize=(10, 9), layout="constrained")
     judul = ("Urut kode barang (cara lama)",
              f"Per jenis barang, jenis terlaris di depan (jarak jalan {beda:+.1f}%)")
     norma = plt.Normalize(0, max(t.max() for t in total))

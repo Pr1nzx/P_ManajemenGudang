@@ -22,24 +22,30 @@ pengambilan barang diperkirakan memakan sampai 55% biaya operasional gudang
 2. **Gabung nota.** Nota kecil yang masuk dalam 1 jam diambil sekali jalan, maksimum 25 barang.
 3. **Tata bulanan.** Tiap bulan, 67 barang laris di belakang ditukar dengan 67 barang sepi di depan.
 
-Denah tiap percobaan ada di [gambar/rute_lengkap.png](gambar/rute_lengkap.png).
+Ini rute dua nota yang sama pada tiap percobaan:
+
+![Rute dua nota contoh pada tiap percobaan](gambar/rute_lengkap.png)
 
 ## Yang saya coba lalu tinggalkan
 
 - Machine learning: ramalan yang sempurna pun hanya menambah 0,7-1,5 poin.
-- Menata per jenis barang: jarak jalan justru naik 3,2% ([gambar](gambar/isi_rak.png)).
 - Menata sekali saja: hematnya 10,1-16,1%, sangat bergantung pada letak awal barang baru.
+- Menata per jenis barang: jarak jalan justru naik 3,2%. Jenis ditebak dari nama barang.
+
+![Isi tiap lorong kalau rak urut kode dan kalau per jenis barang](gambar/isi_rak.png)
 
 ## Batasan
 
-- Denahnya asumsi: 20 lorong berjarak 4 m, meja packing di pojok depan
-  ([denah umum](gambar/denah_umum.png)).
+- Denahnya asumsi: 20 lorong berjarak 4 m, meja packing di pojok depan. Hanya bagian di dalam
+  garis putus-putus yang disimulasikan.
 - Letak awal barang baru tidak tercatat, jadi saya menguji tiga kemungkinan. Hasilnya 30,0-31,8%;
   grafik memakai kemungkinan dengan hasil akhir terendah.
 - Waktu memindahkan dan memilah barang belum dikurangkan. Batas untungnya sekitar 11 menit per
   barang yang dipindah dan 6 detik per barang yang dipilah.
 - Aturan dipilih dari data Sep-Nov 2010 dan diuji pada Des 2010-Des 2011. Gabung nota dan rute
   campuran baru dirancang setelah data uji dipakai untuk tata bulanan.
+
+![Denah umum gudang dan bagian yang disimulasikan](gambar/denah_umum.png)
 
 ## Menjalankan
 
